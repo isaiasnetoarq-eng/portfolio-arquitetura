@@ -1,0 +1,697 @@
+// Navbar scroll effect
+window.addEventListener('scroll', () => {
+    const nav = document.getElementById('navbar');
+    if (window.scrollY > 50) {
+        nav.classList.add('scrolled');
+    } else {
+        nav.classList.remove('scrolled');
+    }
+});
+
+// Mobile menu toggle
+const mobileMenuBtn = document.getElementById('mobile-menu');
+const navLinks = document.querySelector('.nav-links');
+
+if (mobileMenuBtn) {
+    mobileMenuBtn.addEventListener('click', () => {
+        navLinks.classList.toggle('active');
+        
+        // Change icon
+        const icon = mobileMenuBtn.querySelector('i');
+        if (navLinks.classList.contains('active')) {
+            icon.classList.replace('ph-list', 'ph-x');
+        } else {
+            icon.classList.replace('ph-x', 'ph-list');
+        }
+    });
+}
+
+// Close mobile menu when clicking a link
+const menuLinks = document.querySelectorAll('.nav-links a');
+menuLinks.forEach(link => {
+    link.addEventListener('click', () => {
+        navLinks.classList.remove('active');
+        const icon = mobileMenuBtn.querySelector('i');
+        icon.classList.replace('ph-x', 'ph-list');
+    });
+});
+
+// Form Submission handling - WhatsApp Integration
+const contactForm = document.getElementById('contactForm');
+if (contactForm) {
+    contactForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        // Pegar valores preenchidos no formulário
+        const name = document.getElementById('name').value;
+        const email = document.getElementById('email').value;
+        const phone = document.getElementById('phone').value;
+        const message = document.getElementById('message').value;
+        
+        // Número de WhatsApp (apenas números)
+        const waNumber = "5548996065773";
+        
+        // Construir a mensagem formatada para o WhatsApp
+        let waMessage = `Olá Isaias, vim através do seu portfólio.\n\n`;
+        waMessage += `*Nome:* ${name}\n`;
+        waMessage += `*E-mail:* ${email}\n`;
+        if (phone) {
+             waMessage += `*Telefone:* ${phone}\n`;
+        }
+        waMessage += `\n*Sobre o Projeto:*\n${message}`;
+        
+        // Codificar a mensagem para a URL
+        const waLink = `https://wa.me/${waNumber}?text=${encodeURIComponent(waMessage)}`;
+        
+        // Feedback visual
+        const btn = this.querySelector('button');
+        const originalText = btn.innerHTML;
+        
+        btn.innerHTML = '<span>Redirecionando...</span> <i class="ph ph-whatsapp-logo ph-spin"></i>';
+        btn.style.opacity = '0.7';
+        
+        // Abrir Nova Aba com o Link e Limpar o form
+        setTimeout(() => {
+            window.open(waLink, '_blank');
+            btn.innerHTML = originalText;
+            btn.style.opacity = '1';
+            this.reset();
+        }, 800);
+    });
+}
+// Portal do Cliente - Login via CPF
+const portalForm = document.getElementById('portalLogin');
+const loginArea = document.getElementById('loginArea');
+const clientDashboard = document.getElementById('clientDashboard');
+const logoutBtn = document.getElementById('logoutBtn');
+const clientNameSpan = document.getElementById('clientName');
+
+// Database Service - Switching from localStorage to IndexedDB for large file support
+const DB_NAME = 'IsaiasNetoCMS';
+const STORE_NAME = 'siteData';
+
+const idb = {
+    open() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(DB_NAME, 1);
+            request.onupgradeneeded = (e) => {
+                const db = e.target.result;
+                if (!db.objectStoreNames.contains(STORE_NAME)) {
+                    db.createObjectStore(STORE_NAME);
+                }
+            };
+            request.onsuccess = (e) => resolve(e.target.result);
+            request.onerror = (e) => reject(e.target.error);
+        });
+    },
+    async get(key) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction(STORE_NAME, 'readonly');
+            const store = transaction.objectStore(STORE_NAME);
+            const request = store.get(key);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    },
+    async set(key, value) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction(STORE_NAME, 'readwrite');
+            const store = transaction.objectStore(STORE_NAME);
+            const request = store.put(value, key);
+            request.onsuccess = () => resolve();
+            request.onerror = () => reject(request.error);
+        });
+    }
+};
+
+async function getDB() {
+    let db = await idb.get('main');
+    
+    // Migration from localStorage if needed
+    if (!db) {
+        const oldData = localStorage.getItem('isaiasNetoDB');
+        if (oldData) {
+            try {
+                db = JSON.parse(oldData);
+                await idb.set('main', db);
+                localStorage.removeItem('isaiasNetoDB');
+            } catch(e) { db = null; }
+        }
+    }
+    
+    if (!db) {
+        // Initial Seed
+        db = {
+            clients: [
+                { cpf: '12345678900', name: 'Cliente Exemplo', files: [{ name: 'Identidade Visual.pdf', size: '2.1 MB', url: '#' }] }
+            ],
+            portfolio: [
+                { title: 'Centro Corporativo', cat: 'Arquitetura Comercial', img: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=2070&auto=format&fit=crop' },
+                { title: 'Residência Unifamiliar', cat: 'Residencial', img: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?q=80&w=2070&auto=format&fit=crop' },
+                { title: 'Sala de Estar Contemporânea', cat: 'Interiores', img: 'https://images.unsplash.com/photo-1618221195710-dd6b41faeaa6?q=80&w=2000&auto=format&fit=crop' }
+            ]
+        };
+        await idb.set('main', db);
+    }
+
+    // Defensive check to ensure arrays exist
+    if (!db.clients) db.clients = [];
+    if (!db.portfolio) db.portfolio = [];
+    
+    return db;
+}
+
+async function saveDB(db) {
+    await idb.set('main', db);
+    await renderPortfolioBody();
+    const adminSection = document.getElementById('admin');
+    if (adminSection && !adminSection.classList.contains('hidden')) {
+        await renderAdminClients();
+        await renderAdminPortfolio();
+    }
+}
+
+// Renderizar Portfólio no site
+// Renderizar Portfólio no site
+async function renderPortfolioBody() {
+    const db = await getDB();
+    const grid = document.getElementById('mainPortfolioGrid');
+    if (!grid) return;
+    
+    if (!db.portfolio || db.portfolio.length === 0) {
+        grid.innerHTML = '<p class="empty-msg">Nenhum projeto publicado ainda.</p>';
+        return;
+    }
+
+    grid.innerHTML = db.portfolio.map((p, i) => `
+        <div class="portfolio-item" onclick="openProjectModal(${i})">
+            <img src="${p.img || (p.gallery && p.gallery[0]) || ''}" alt="${p.title}">
+            <div class="portfolio-overlay">
+                <h3>${p.title}</h3>
+                <span>${p.cat}</span>
+            </div>
+        </div>
+    `).join('');
+}
+
+// Modal de Detalhes do Projeto
+window.openProjectModal = async (index) => {
+    const db = await getDB();
+    const p = db.portfolio[index];
+    if (!p) return;
+
+    document.getElementById('modalTitle').textContent = p.title;
+    document.getElementById('modalCat').textContent = p.cat;
+    document.getElementById('modalDesc').textContent = p.desc || 'Sem descrição disponível.';
+    
+    const gallery = document.getElementById('modalGallery');
+    const images = p.gallery || [p.img];
+    
+    gallery.innerHTML = images.map(img => `<img src="${img}" alt="Imagem do projeto">`).join('');
+    
+    const modal = document.getElementById('projectDetailModal');
+    if (modal) {
+        modal.classList.add('is-active');
+        document.body.style.overflow = 'hidden'; 
+    }
+};
+
+window.closeProjectModal = () => {
+    const modal = document.getElementById('projectDetailModal');
+    if (modal) {
+        modal.classList.remove('is-active');
+        document.body.style.overflow = 'auto';
+    }
+};
+
+document.addEventListener('DOMContentLoaded', async () => {
+    await renderPortfolioBody();
+    
+    // File input preview in Admin
+    const projImgFile = document.getElementById('projImgFile');
+    const projImgNameLabel = document.getElementById('projImgName');
+    const projFileBtn = document.querySelector('#projFileArea .btn-file-dummy');
+    
+    if (projImgFile) {
+        projImgFile.addEventListener('change', (e) => {
+            const fileName = e.target.files[0] ? e.target.files[0].name : 'Selecionar Imagem';
+            if (projFileBtn) projFileBtn.textContent = fileName.length > 25 ? fileName.substring(0, 22) + '...' : fileName;
+            if (projImgNameLabel) projImgNameLabel.textContent = e.target.files[0] ? 
+                `Arquivo: ${(e.target.files[0].size / 1024).toFixed(1)} KB` : 'Máx 50MB recomendado';
+        });
+    }
+});
+
+if (portalForm) {
+    portalForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const cpfRaw = document.getElementById('clientCPF').value;
+        const cpf = cpfRaw.replace(/\D/g, ''); 
+        
+        const db = await getDB();
+        const client = db.clients.find(c => c.cpf === cpf);
+
+        if (client) {
+            clientNameSpan.textContent = client.name;
+            const filesGrid = document.querySelector('.files-grid');
+            
+            if (!client.files || client.files.length === 0) {
+                filesGrid.innerHTML = '<p class="empty-msg-dark">Nenhum arquivo disponível para download no momento.</p>';
+            } else {
+                filesGrid.innerHTML = client.files.map(f => `
+                    <div class="file-card">
+                        <i class="ph ph-file-pdf"></i>
+                        <div class="file-info">
+                            <h4>${f.name}</h4>
+                            <span>${f.size || '0 MB'}</span>
+                        </div>
+                        <a href="${f.url || '#'}" download="${f.name}" class="btn-download"><i class="ph ph-download-simple"></i></a>
+                    </div>
+                `).join('');
+            }
+            loginArea.classList.add('hidden');
+            clientDashboard.classList.remove('hidden');
+            clientDashboard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+            alert('CPF não localizado.');
+        }
+    });
+}
+
+if (logoutBtn) {
+    logoutBtn.addEventListener('click', () => {
+        loginArea.classList.remove('hidden');
+        clientDashboard.classList.add('hidden');
+    });
+}
+
+// Painel de Controle - Admin Logic
+const adminAccessTrigger = document.getElementById('adminAccess');
+const adminSection = document.getElementById('admin');
+const closeAdmin = document.getElementById('closeAdmin');
+const adminClientsList = document.getElementById('adminClientsList');
+const adminProjectsList = document.getElementById('adminProjectsList');
+const addClientForm = document.getElementById('addClientForm');
+const addProjectForm = document.getElementById('addProjectForm');
+const clientFileUpload = document.getElementById('clientFileUpload');
+
+let currentActiveCPF = null;
+
+if (adminAccessTrigger) {
+    adminAccessTrigger.addEventListener('click', async () => {
+        const pass = prompt('Senha Admin:');
+        if (pass === 'adminisaias') {
+            adminSection.classList.remove('hidden');
+            await renderAdminClients();
+            await renderAdminPortfolio();
+            adminSection.scrollIntoView({ behavior: 'smooth' });
+        } else if (pass !== null) { 
+            alert('Acesso negado.'); 
+        }
+    });
+}
+
+if (closeAdmin) {
+    closeAdmin.addEventListener('click', () => adminSection.classList.add('hidden'));
+}
+
+window.switchTab = async (tab) => {
+    document.getElementById('clientsTab').classList.toggle('hidden', tab !== 'clients');
+    document.getElementById('projectsTab').classList.toggle('hidden', tab !== 'projects');
+    
+    document.getElementById('tabClientsBtn').classList.toggle('active', tab === 'clients');
+    document.getElementById('tabProjectsBtn').classList.toggle('active', tab === 'projects');
+
+    if (tab === 'clients') await renderAdminClients();
+    if (tab === 'projects') await renderAdminPortfolio();
+};
+
+let projMode = 'file';
+window.setProjMode = (mode) => {
+    projMode = mode;
+    document.getElementById('projFileArea').classList.toggle('hidden', mode !== 'file');
+    document.getElementById('projLinkArea').classList.toggle('hidden', mode !== 'link');
+    
+    // Update active class on buttons
+    const btns = document.querySelectorAll('.admin-choice-tabs .choice-btn');
+    if (btns.length >= 2) {
+        btns[0].classList.toggle('active', mode === 'file');
+        btns[1].classList.toggle('active', mode === 'link');
+    }
+};
+
+async function renderAdminClients() {
+    const db = await getDB();
+    if (!adminClientsList) return;
+
+    adminClientsList.innerHTML = db.clients.map((c, i) => `
+        <div class="admin-client-item" 
+             ondragover="event.preventDefault(); this.classList.add('drag-active')" 
+             ondragleave="this.classList.remove('drag-active')"
+             ondrop="handleFileDrop(event, '${c.cpf}')">
+            <div class="client-admin-info">
+                <h4>${c.name}</h4>
+                <span>CPF: ${c.cpf} | ${c.files ? c.files.length : 0} arquivos</span>
+                ${c.files && c.files.length > 0 ? `<div class="mini-file-list">${c.files.map(f => `<span>${f.name}</span>`).join(', ')}</div>` : ''}
+            </div>
+            <div class="admin-client-actions">
+                <button onclick="triggerClientUpload('${c.cpf}')" class="btn-admin"><i class="ph ph-plus"></i> Upload</button>
+                <button onclick="addExternalLink('${c.cpf}')" class="btn-admin"><i class="ph ph-link"></i> Link</button>
+                <button onclick="deleteClient(${i})" class="btn-admin delete"><i class="ph ph-trash"></i></button>
+            </div>
+        </div>
+    `).join('');
+}
+
+async function renderAdminPortfolio() {
+    const db = await getDB();
+    if (!adminProjectsList) return;
+
+    adminProjectsList.innerHTML = db.portfolio.map((p, i) => `
+        <div class="admin-project-item">
+            <div class="project-preview">
+                <img src="${p.img || (p.gallery && p.gallery[0]) || ''}">
+            </div>
+            <div class="project-admin-info">
+                <h4>${p.title}</h4>
+                <span>${(p.gallery ? p.gallery.length : 1)} imagens | ${p.cat}</span>
+            </div>
+            <div class="admin-project-actions">
+                <button onclick="openEditProject(${i})" class="btn-admin"><i class="ph ph-note-pencil"></i> Editar</button>
+                <button onclick="deleteProject(${i})" class="btn-admin delete"><i class="ph ph-trash"></i></button>
+            </div>
+        </div>
+    `).join('');
+}
+
+// Trigger hidden file input for client files
+window.triggerClientUpload = (cpf) => {
+    currentActiveCPF = cpf;
+    clientFileUpload.click();
+};
+
+window.addExternalLink = async (cpf) => {
+    const name = prompt('Nome do Arquivo (Ex: Projeto Executivo):');
+    if (!name) return;
+    const url = prompt('Cole o Link do arquivo (Google Drive, Dropbox, etc):');
+    if (!url) return;
+
+    const db = await getDB();
+    const client = db.clients.find(c => c.cpf === cpf);
+    if (!client.files) client.files = [];
+    
+    client.files.push({ 
+        name: name, 
+        size: 'Link Externo',
+        url: url 
+    });
+    
+    await saveDB(db);
+    alert('Link adicionado com sucesso!');
+};
+
+if (clientFileUpload) {
+    clientFileUpload.addEventListener('change', (e) => {
+        if (e.target.files.length > 0 && currentActiveCPF) {
+            handleFileUpload(e.target.files[0], currentActiveCPF);
+            clientFileUpload.value = ''; // Reset
+        }
+    });
+}
+
+function handleFileUpload(file, cpf) {
+    const btn = document.querySelector(`button[onclick*="${cpf}"]`);
+    const originalText = btn.innerHTML;
+    
+    btn.innerHTML = '<i class="ph ph-circle-notch ph-spin"></i> Subindo...';
+    btn.disabled = true;
+
+    const reader = new FileReader();
+    reader.onload = async function(event) {
+        try {
+            const db = await getDB();
+            const client = db.clients.find(c => c.cpf === cpf);
+            if (!client.files) client.files = [];
+            
+            client.files.push({ 
+                name: file.name, 
+                size: (file.size / (1024 * 1024)).toFixed(2) + ' MB',
+                url: event.target.result // Base64 or Blob
+            });
+            
+            await saveDB(db);
+            alert('Arquivo ' + file.name + ' anexado ao cliente!');
+        } catch (err) {
+            alert('Erro ao salvar o arquivo. Se o arquivo for gigantesco, use a opção de Link Externo.');
+        } finally {
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        }
+    };
+    reader.onerror = () => {
+        alert('Erro ao ler o arquivo.');
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+    };
+    reader.readAsDataURL(file);
+}
+
+// Lógica de Arrastar e Soltar (Drag & Drop)
+window.handleFileDrop = (e, cpf) => {
+    e.preventDefault();
+    e.currentTarget.classList.remove('drag-active');
+    
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        handleFileUpload(files[0], cpf);
+    }
+};
+
+if (addClientForm) {
+    addClientForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nameInput = document.getElementById('newClientName');
+        const cpfInput = document.getElementById('newClientCPF');
+        
+        const db = await getDB();
+        const newCpf = cpfInput.value.replace(/\D/g, '');
+
+        if (db.clients.some(c => c.cpf === newCpf)) {
+            alert('Este CPF já está cadastrado.');
+            return;
+        }
+
+        db.clients.push({ 
+            name: nameInput.value, 
+            cpf: newCpf, 
+            files: [] 
+        });
+        
+        await saveDB(db); 
+        addClientForm.reset();
+        alert('Cliente cadastrado com sucesso!');
+    });
+}
+
+if (addProjectForm) {
+    addProjectForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const title = document.getElementById('projTitle').value;
+        const cat = document.getElementById('projCat').value;
+        const desc = document.getElementById('projDesc').value;
+        const btn = addProjectForm.querySelector('button[type="submit"]');
+        const originalText = btn.innerHTML;
+        
+        const db = await getDB();
+        
+        if (projMode === 'file') {
+            const fileInput = document.getElementById('projImgFile');
+            if (fileInput.files.length === 0) {
+                alert('Selecione pelo menos uma imagem.');
+                return;
+            }
+
+            btn.innerHTML = 'Processando Galeria...';
+            btn.disabled = true;
+
+            const gallery = [];
+            const files = Array.from(fileInput.files);
+            
+            for (const file of files) {
+                const base64 = await new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => resolve(ev.target.result);
+                    reader.readAsDataURL(file);
+                });
+                gallery.push(base64);
+            }
+
+            db.portfolio.push({ 
+                title: title, 
+                cat: cat, 
+                desc: desc,
+                img: gallery[0], // Capa
+                gallery: gallery 
+            });
+            
+            await saveDB(db);
+            addProjectForm.reset();
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+            alert('Projeto publicado com sucesso!');
+
+        } else {
+            const linksRaw = document.getElementById('projImgLink').value;
+            if (!linksRaw) {
+                alert('Insira os links das imagens.');
+                return;
+            }
+            const gallery = linksRaw.split(',').map(l => l.trim());
+            db.portfolio.push({ 
+                title, cat, desc, 
+                img: gallery[0], 
+                gallery 
+            });
+            await saveDB(db);
+            addProjectForm.reset();
+            alert('Projeto publicado via links!');
+        }
+    });
+}
+
+window.deleteClient = async (i) => { 
+    if (confirm('Excluir cliente? Todos os arquivos dele serão perdidos.')) { 
+        const db = await getDB(); 
+        db.clients.splice(i, 1); 
+        await saveDB(db); 
+    }
+};
+
+window.deleteProject = async (i) => { 
+    if (confirm('Excluir projeto do site?')) { 
+        const db = await getDB(); 
+        db.portfolio.splice(i, 1); 
+        await saveDB(db); 
+    }
+};
+
+// --- LÓGICA DE EDIÇÃO DO PROJETO ---
+let editingProjectIndex = null;
+let editingGallery = [];
+
+window.openEditProject = async (index) => {
+    editingProjectIndex = index;
+    const db = await getDB();
+    const p = db.portfolio[index];
+    if (!p) return;
+
+    editingGallery = p.gallery ? [...p.gallery] : [p.img];
+
+    document.getElementById('editProjTitle').value = p.title || '';
+    document.getElementById('editProjCat').value = p.cat || '';
+    document.getElementById('editProjDesc').value = p.desc || '';
+
+    renderEditGallery();
+
+    const editModal = document.getElementById('editProjectDetailModal');
+    editModal.classList.add('is-active');
+    document.body.style.overflow = 'hidden';
+};
+
+function renderEditGallery() {
+    const list = document.getElementById('editGalleryList');
+    if (!list) return;
+
+    list.innerHTML = editingGallery.map((img, i) => `
+        <div class="edit-image-item">
+            <img src="${img}">
+            <div class="image-controls">
+                <button title="Mover para esquerda/cima" onclick="moveEditImage(${i}, -1)" class="ctrl-btn"><i class="ph ph-caret-left"></i></button>
+                <button title="Excluir foto" onclick="removeEditImage(${i})" class="ctrl-btn del"><i class="ph ph-trash"></i></button>
+                <button title="Mover para direita/baixo" onclick="moveEditImage(${i}, 1)" class="ctrl-btn"><i class="ph ph-caret-right"></i></button>
+            </div>
+        </div>
+    `).join('');
+}
+
+window.removeEditImage = (idx) => {
+    if (editingGallery.length <= 1) {
+        alert('O projeto precisa de pelo menos uma imagem.');
+        return;
+    }
+    editingGallery.splice(idx, 1);
+    renderEditGallery();
+};
+
+window.moveEditImage = (idx, step) => {
+    const newIdx = idx + step;
+    if (newIdx < 0 || newIdx >= editingGallery.length) return;
+    
+    // Swap
+    const temp = editingGallery[idx];
+    editingGallery[idx] = editingGallery[newIdx];
+    editingGallery[newIdx] = temp;
+    
+    renderEditGallery();
+};
+
+window.closeEditProjectModal = () => {
+    document.getElementById('editProjectDetailModal').classList.remove('is-active');
+    document.body.style.overflow = 'auto';
+    editingProjectIndex = null;
+    editingGallery = [];
+};
+
+// Listener para "Adicionar mais fotos" no modo edição
+const editProjMoreImages = document.getElementById('editProjMoreImages');
+if (editProjMoreImages) {
+    editProjMoreImages.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files);
+        if (files.length === 0) return;
+
+        const originalLabel = document.querySelector('.add-more-photos label');
+        originalLabel.textContent = 'Processando...';
+
+        for (const file of files) {
+            const base64 = await new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => resolve(ev.target.result);
+                    reader.readAsDataURL(file);
+                });
+            editingGallery.push(base64);
+        }
+
+        originalLabel.textContent = 'Adicionar mais fotos';
+        renderEditGallery();
+        editProjMoreImages.value = ''; // Reset
+    });
+}
+
+window.saveProjectEdit = async () => {
+    if (editingProjectIndex === null) return;
+    
+    const db = await getDB();
+    const p = db.portfolio[editingProjectIndex];
+    if (!p) return;
+
+    const btn = document.querySelector('#editProjectDetailModal .btn-primary');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = 'Salvando...';
+    btn.disabled = true;
+
+    p.title = document.getElementById('editProjTitle').value;
+    p.cat = document.getElementById('editProjCat').value;
+    p.desc = document.getElementById('editProjDesc').value;
+    p.gallery = [...editingGallery];
+    p.img = editingGallery[0]; // Capa é sempre a primeira
+
+    await saveDB(db);
+    
+    btn.innerHTML = originalText;
+    btn.disabled = false;
+    
+    closeEditProjectModal();
+    alert('Alterações salvas com sucesso!');
+};
